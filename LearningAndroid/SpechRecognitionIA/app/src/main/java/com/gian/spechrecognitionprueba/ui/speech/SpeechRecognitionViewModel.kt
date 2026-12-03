@@ -18,12 +18,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Locale
 
 class SpeechRecognitionViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(SpeechRecognitionUiState())
     val uiState: StateFlow<SpeechRecognitionUiState> = _uiState.asStateFlow()
+
+    // Cambiar a false para usar directamente el micrófono físico del dispositivo (AudioSource.fromMic)
+    private val usarMicPc = true
+    private val remoteMicBridge = RemoteMicAudioBridge()
 
     private val speechRecognizer: SpeechRecognizer = SpeechRecognition.getClient(
         speechRecognizerOptions {
@@ -127,8 +132,25 @@ class SpeechRecognitionViewModel : ViewModel() {
                 )
             }
 
+            val source = if (usarMicPc) {
+                try {
+                    remoteMicBridge.connectAndStart(viewModelScope)
+                } catch (_: IOException) {
+                    remoteMicBridge.close()
+                    _uiState.update {
+                        it.copy(
+                            estaEscuchando = false,
+                            estadoMensaje = "No se pudo iniciar el micrófono.",
+                        )
+                    }
+                    return@launch
+                }
+            } else {
+                AudioSource.fromMic()
+            }
+
             val request: SpeechRecognizerRequest =
-                speechRecognizerRequest { audioSource = AudioSource.fromMic() }
+                speechRecognizerRequest { audioSource = source }
 
             try {
                 speechRecognizer.startRecognition(request).collect { response ->
@@ -165,6 +187,10 @@ class SpeechRecognitionViewModel : ViewModel() {
                     }
                 }
             } finally {
+                if (usarMicPc) {
+                    remoteMicBridge.close()
+                    runCatching { source.close() }
+                }
                 _uiState.update { it.copy(estaEscuchando = false) }
             }
         }
@@ -174,6 +200,9 @@ class SpeechRecognitionViewModel : ViewModel() {
         if (!_uiState.value.estaEscuchando) return
 
         viewModelScope.launch {
+            if (usarMicPc) {
+                remoteMicBridge.stopStreaming()
+            }
             speechRecognizer.stopRecognition()
         }
     }
@@ -194,6 +223,9 @@ class SpeechRecognitionViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        if (usarMicPc) {
+            remoteMicBridge.close()
+        }
         speechRecognizer.close()
     }
 
