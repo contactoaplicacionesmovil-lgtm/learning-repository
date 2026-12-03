@@ -27,7 +27,7 @@ fun SpeechRecognitionScreen(
     onHablarClick: () -> Unit,
     onDetenerClick: () -> Unit,
     onLimpiarClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier

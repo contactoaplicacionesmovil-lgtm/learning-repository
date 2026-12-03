@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: SpeechRecognitionViewModel by viewModels()
 
     private val requestMicPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             viewModel.iniciarEscucha()

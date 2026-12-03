@@ -5,7 +5,7 @@ data class SpeechRecognitionUiState(
     val estaEscuchando: Boolean = false,
     val estadoMensaje: String = "Verificando modelo...",
     val textoFinal: String = "",
-    val textoParcial: String = ""
+    val textoParcial: String = "",
 ) {
     val textoTranscrito: String
         get() = buildString {

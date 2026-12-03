@@ -2,10 +2,11 @@ package com.gian.spechrecognitionprueba.ui.speech
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gian.spechrecognitionprueba.data.audio.RemoteMicAudioBridge
+import com.gian.spechrecognitionprueba.data.audio.SpeechAudioInput
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
-import com.google.mlkit.genai.common.audio.AudioSource
 import com.google.mlkit.genai.speechrecognition.SpeechRecognition
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizer
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
@@ -21,14 +22,13 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
 
-class SpeechRecognitionViewModel : ViewModel() {
+class SpeechRecognitionViewModel(
+     //private val audioInput: SpeechAudioInput = DeviceMicAudioInput(),
+    private val audioInput: SpeechAudioInput = RemoteMicAudioBridge(),
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SpeechRecognitionUiState())
     val uiState: StateFlow<SpeechRecognitionUiState> = _uiState.asStateFlow()
-
-    // Cambiar a false para usar directamente el micrófono físico del dispositivo (AudioSource.fromMic)
-    private val usarMicPc = true
-    private val remoteMicBridge = RemoteMicAudioBridge()
 
     private val speechRecognizer: SpeechRecognizer = SpeechRecognition.getClient(
         speechRecognizerOptions {
@@ -132,21 +132,17 @@ class SpeechRecognitionViewModel : ViewModel() {
                 )
             }
 
-            val source = if (usarMicPc) {
-                try {
-                    remoteMicBridge.connectAndStart(viewModelScope)
-                } catch (_: IOException) {
-                    remoteMicBridge.close()
-                    _uiState.update {
-                        it.copy(
-                            estaEscuchando = false,
-                            estadoMensaje = "No se pudo iniciar el micrófono.",
-                        )
-                    }
-                    return@launch
+            val source = try {
+                audioInput.open(viewModelScope)
+            } catch (_: IOException) {
+                audioInput.close()
+                _uiState.update {
+                    it.copy(
+                        estaEscuchando = false,
+                        estadoMensaje = "No se pudo iniciar el micrófono.",
+                    )
                 }
-            } else {
-                AudioSource.fromMic()
+                return@launch
             }
 
             val request: SpeechRecognizerRequest =
@@ -187,10 +183,8 @@ class SpeechRecognitionViewModel : ViewModel() {
                     }
                 }
             } finally {
-                if (usarMicPc) {
-                    remoteMicBridge.close()
-                    runCatching { source.close() }
-                }
+                audioInput.close()
+                runCatching { source.close() }
                 _uiState.update { it.copy(estaEscuchando = false) }
             }
         }
@@ -200,9 +194,7 @@ class SpeechRecognitionViewModel : ViewModel() {
         if (!_uiState.value.estaEscuchando) return
 
         viewModelScope.launch {
-            if (usarMicPc) {
-                remoteMicBridge.stopStreaming()
-            }
+            audioInput.stop()
             speechRecognizer.stopRecognition()
         }
     }
@@ -223,9 +215,7 @@ class SpeechRecognitionViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        if (usarMicPc) {
-            remoteMicBridge.close()
-        }
+        audioInput.close()
         speechRecognizer.close()
     }
 
